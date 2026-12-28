@@ -836,21 +836,30 @@ window.addEventListener('click', async e => {
     form.style.pointerEvents = 'none';
     spinner.style.display = 'flex';
     try {
-        for (let i = 0; i < 30; i++) {
-            const res = await fetch('https://youtube-mp36.p.rapidapi.com/dl?id=' + id, {
-                headers: { 'X-RapidAPI-Key': keys[k], 'X-RapidAPI-Host': 'youtube-mp36.p.rapidapi.com' }
-            });
+        const bitrate = parseInt(document.getElementById('quality-audio-select-display-value').textContent, 10);
+        const start = 'https://youtube-info-download-api.p.rapidapi.com/ajax/download.php?format=mp3'
+            + '&audio_quality=' + bitrate
+            + '&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id);
+        let res;
+        while (true) {
+            res = await fetch(start, { headers: { 'X-RapidAPI-Key': keys[k], 'X-RapidAPI-Host': 'youtube-info-download-api.p.rapidapi.com' } });
             if ([401, 403, 429].includes(res.status) && k < keys.length - 1) { k++; continue; }
-            if (!res.ok) throw new Error('API error ' + res.status);
-            const data = await res.json();
-            if (data.status === 'ok') {
+            break;
+        }
+        if (!res.ok) throw new Error('API error ' + res.status);
+        const job = await res.json();
+        if (!job.progress_url) throw new Error(job.message || 'Conversion failed');
+
+        for (let i = 0; i < 120; i++) {
+            const data = await (await fetch(job.progress_url)).json();
+            if (data.success == 1 && data.download_url) {
                 form.style.display = 'none';
                 document.getElementById('video-info').style.display = 'block';
-                location.href = data.link;
+                location.href = data.download_url;
                 return;
             }
-            if (data.status !== 'processing') throw new Error(data.msg || 'Conversion failed');
-            await new Promise(r => setTimeout(r, 1000));
+            if (data.progress >= 1000) throw new Error(data.text || 'Conversion failed');
+            await new Promise(r => setTimeout(r, 2000));
         }
         throw new Error('Timed out');
     } catch (err) {
