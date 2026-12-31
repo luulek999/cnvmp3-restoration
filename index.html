@@ -30,7 +30,7 @@
 		</div>
 
             <div>
-				<div class="note"><span>Unofficial revival of CnvMP3</span></div>
+				<div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap"><div class="note"><span>Unofficial revival of CnvMP3</span></div><div class="note"><span>Downloads: <b id="download-count">…</b></span></div></div>
             </div>
         </div>
     </section>
@@ -815,6 +815,62 @@
 </script>
 
 <script>
+const COUNTER = 'https://abacus.jasoncameron.dev';
+const COUNTER_KEY = '/luulek999-cnvmp3-restoration/downloads';
+function showCount(action) {
+    fetch(COUNTER + '/' + action + COUNTER_KEY)
+        .then(r => r.status === 404 ? { value: 0 } : r.ok ? r.json() : Promise.reject())
+        .then(d => document.getElementById('download-count').textContent = d.value.toLocaleString())
+        .catch(() => { if (action === 'get') document.getElementById('download-count').textContent = '?'; });
+}
+showCount('get');
+
+function showStatus(text) {
+    let box = document.getElementById('revival-status');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'revival-status';
+        box.style.cssText = 'text-align:center;margin:12px 0;width:100%';
+        document.getElementById('spinner').after(box);
+    }
+    box.textContent = text;
+}
+
+// Saves the file without leaving the page, if the file server allows it
+async function save(url, name) {
+    try {
+        const res = await fetch(url, { referrerPolicy: 'no-referrer' });
+        if (!res.ok) throw new Error();
+        const total = +res.headers.get('content-length') || 0;
+        const reader = res.body.getReader();
+        const parts = [];
+        const began = performance.now();
+        let got = 0;
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            parts.push(value);
+            got += value.length;
+            const mb = got / 1048576;
+            const speed = mb / Math.max((performance.now() - began) / 1000, 0.1);
+            showStatus('Downloading: ' + mb.toFixed(1) + (total ? ' of ' + (total / 1048576).toFixed(1) : '')
+                + ' MB, ' + speed.toFixed(1) + ' MB/s' + (total ? ', ' + Math.round(got / total * 100) + '%' : ''));
+        }
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(parts));
+        a.download = name;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        showStatus('Saved ' + name + ' (' + (got / 1048576).toFixed(1) + ' MB)');
+    } catch (err) {
+        const u = new URL(url);
+        if (/(cdninstagram\.com|fbcdn\.net)$/.test(u.hostname)) u.searchParams.set('dl', '1');
+        showStatus('The file server blocked saving from this page, opening the file instead');
+        location.href = u.href;
+    }
+}
+
 window.addEventListener('click', async e => {
     if (!e.target.matches('#converter-form #convert-button-1')) return;
     e.preventDefault();
@@ -831,6 +887,9 @@ window.addEventListener('click', async e => {
     const spinner = document.getElementById('spinner');
     form.style.pointerEvents = 'none';
     spinner.style.display = 'flex';
+    const started = Date.now();
+    const elapsed = () => Math.round((Date.now() - started) / 1000) + 's';
+    showStatus('Processing...');
     try {
         if (/^https?:\/\/([\w-]+\.)*(reddit\.com|redd\.it|instagram\.com)\//i.test(link)) {
             let r;
@@ -850,7 +909,10 @@ window.addEventListener('click', async e => {
                 ? medias.find(m => m.type === 'audio')
                 : medias.find(m => m.type === 'video') || medias.find(m => m.type === 'image');
             if (!file) throw new Error(out.message || (mp3 ? 'No audio found, try MP4' : 'No video found'));
-            location.href = file.url;
+            const title = (out.title || 'download').replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim().slice(0, 80) || 'download';
+            const ext = file.extension || (mp3 ? 'mp3' : file.type === 'image' ? 'jpg' : 'mp4');
+            await save(file.url, title + '.' + ext);
+            showCount('hit');
             return;
         }
 
@@ -874,14 +936,18 @@ window.addEventListener('click', async e => {
             if (data.success == 1 && data.download_url) {
                 form.style.display = 'none';
                 document.getElementById('video-info').style.display = 'block';
+                showStatus('Done in ' + elapsed() + '. Your download is starting.');
+                showCount('hit');
                 location.href = data.download_url;
                 return;
             }
             if (data.progress >= 1000) throw new Error(data.text || 'Conversion failed');
+            showStatus('Processing: ' + Math.round((data.progress || 0) / 10) + '%' + (data.text ? ' (' + data.text + ')' : '') + ', ' + elapsed());
             await new Promise(r => setTimeout(r, 2000));
         }
         throw new Error('Timed out');
     } catch (err) {
+        showStatus('');
         alert(err.message);
     } finally {
         spinner.style.display = 'none';
