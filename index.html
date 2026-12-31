@@ -820,13 +820,9 @@ window.addEventListener('click', async e => {
     e.preventDefault();
     e.stopImmediatePropagation();   // blocks the old PHP logic
 
-    const youtube = document.querySelector('.social-button-container.youtube.active');
     const mp3 = document.querySelector('.format-select-options.active').dataset.format === '1';
-    if (!youtube || !mp3) return alert('Only YouTube to MP3 works in this revival.');
-
-    const id = document.getElementById('video-url').value
-        .match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/)?.[1];
-    if (!id) return alert('Please enter a YouTube URL');
+    const link = document.getElementById('video-url').value.trim();
+    if (!/^https?:\/\/\S+$/i.test(link)) return alert('Please paste a full link, starting with https://');
 
     const keys = ['f3a78a29efmsh56443d0e9a636a5p1f38dcjsnf9515a8124f6', '3c343a3962mshf151c78e657f0b4p11531cjsn574587a81113'];
     let k = 0;
@@ -836,10 +832,11 @@ window.addEventListener('click', async e => {
     form.style.pointerEvents = 'none';
     spinner.style.display = 'flex';
     try {
-        const bitrate = parseInt(document.getElementById('quality-audio-select-display-value').textContent, 10);
-        const start = 'https://youtube-info-download-api.p.rapidapi.com/ajax/download.php?format=mp3'
-            + '&audio_quality=' + bitrate
-            + '&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id);
+        const value = name => parseInt(document.getElementById(name).textContent, 10);
+        const query = new URLSearchParams(mp3
+            ? { format: 'mp3', audio_quality: value('quality-audio-select-display-value'), url: link }
+            : { format: value('quality-video-select-display-value'), url: link });
+        const start = 'https://youtube-info-download-api.p.rapidapi.com/ajax/download.php?' + query;
         let res;
         while (true) {
             res = await fetch(start, { headers: { 'X-RapidAPI-Key': keys[k], 'X-RapidAPI-Host': 'youtube-info-download-api.p.rapidapi.com' } });
