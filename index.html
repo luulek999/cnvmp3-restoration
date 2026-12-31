@@ -832,6 +832,28 @@ window.addEventListener('click', async e => {
     form.style.pointerEvents = 'none';
     spinner.style.display = 'flex';
     try {
+        if (/^https?:\/\/([\w-]+\.)*(reddit\.com|redd\.it|instagram\.com)\//i.test(link)) {
+            let r;
+            while (true) {
+                r = await fetch('https://social-download-all-in-one.p.rapidapi.com/v1/social/autolink', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-RapidAPI-Key': keys[k], 'X-RapidAPI-Host': 'social-download-all-in-one.p.rapidapi.com' },
+                    body: JSON.stringify({ url: link })
+                });
+                if ([401, 403, 429].includes(r.status) && k < keys.length - 1) { k++; continue; }
+                break;
+            }
+            if (!r.ok) throw new Error('API error ' + r.status);
+            const out = await r.json();
+            const medias = out.medias || [];
+            const file = mp3
+                ? medias.find(m => m.type === 'audio')
+                : medias.find(m => m.type === 'video') || medias.find(m => m.type === 'image');
+            if (!file) throw new Error(out.message || (mp3 ? 'No audio found, try MP4' : 'No video found'));
+            location.href = file.url;
+            return;
+        }
+
         const value = name => parseInt(document.getElementById(name).textContent, 10);
         const query = new URLSearchParams(mp3
             ? { format: 'mp3', audio_quality: value('quality-audio-select-display-value'), url: link }
